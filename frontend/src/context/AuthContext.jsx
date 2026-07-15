@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const AuthContext = createContext(null);
 
@@ -28,11 +28,16 @@ export function AuthProvider({ children }) {
   };
 
   const isAuthenticated = !!user;
-  const isShelter = user?.role === 'SHELTER';
-  const isAdmin = user?.role === 'ADMIN';
+  // new role entities check
+  const roleName = typeof user?.role === 'object' ? user?.role?.name : user?.role;
+  const isAdmin = roleName === 'SUPER_ADMIN';
+  const isShelterOwner = roleName === 'SHELTER_OWNER';
+  const isShelterStaff = roleName === 'SHELTER_STAFF';
+  const isEmployee = isShelterOwner || isShelterStaff;
+  const isUser = roleName === 'ADOPTER';
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading, isAuthenticated, isShelter, isAdmin }}>
+    <AuthContext.Provider value={{ user, login, logout, loading, isAuthenticated, isAdmin, isEmployee, isUser }}>
       {children}
     </AuthContext.Provider>
   );

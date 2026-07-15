@@ -28,10 +28,15 @@ public class ApplicationConfig {
         return username -> {
             var user = userRepository.findByUsername(username)
                     .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+
+            if (!user.getActive()) {
+                throw new UsernameNotFoundException("Tài khoản đã bị vô hiệu hóa: " + username);
+            }
+
             return new User(
                     user.getUsername(),
                     user.getPassword(),
-                    Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))
+                    Collections.singletonList(new SimpleGrantedAuthority("ROLE_" + user.getRole().getName()))
             );
         };
     }

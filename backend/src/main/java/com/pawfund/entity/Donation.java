@@ -1,10 +1,16 @@
 package com.pawfund.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Entity quản lý quyên góp.
+ * Liên kết với Shelter để cách ly dữ liệu.
+ * Hỗ trợ 4 loại: MONEY (tiền), FOOD (thức ăn), MEDICINE (thuốc), SUPPLIES (vật dụng).
+ */
 @Entity
 @Table(name = "donations")
 @Data
@@ -17,46 +23,57 @@ public class Donation {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Trạm nhận quyên góp */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
-
-    // Có thể quyên góp cho trạm cứu hộ hoặc chiến dịch cụ thể
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "shelter_id")
+    @JoinColumn(name = "shelter_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
     private Shelter shelter;
 
+    /** Người quyên góp */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "campaign_id")
-    private Campaign campaign;
+    @JoinColumn(name = "user_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
+    private User user;
 
-    @Column(nullable = false, precision = 12, scale = 2)
+    /** Loại quyên góp: MONEY, FOOD, MEDICINE, SUPPLIES */
+    @Column(name = "donation_type", nullable = false, length = 30)
+    private String donationType = "MONEY";
+
+    /** Số tiền (nếu loại MONEY) */
+    @Column(precision = 12, scale = 2)
     private BigDecimal amount;
 
+    /** Mô tả vật phẩm (nếu loại khác MONEY) */
+    @Column(name = "item_description", columnDefinition = "TEXT")
+    private String itemDescription;
+
+    /** Lời nhắn của người quyên góp */
     @Column(columnDefinition = "TEXT")
     private String message;
 
+    /** Trạng thái: PENDING, COMPLETED, CANCELLED */
+    @Column(nullable = false, length = 30)
+    private String status = "PENDING";
+
+    /** Phương thức thanh toán: BANK_TRANSFER, VNPAY, MOMO, PAYOS, CASH */
     @Column(name = "payment_method", length = 50)
     private String paymentMethod;
 
+    /** Mã giao dịch từ cổng thanh toán */
     @Column(name = "transaction_id", length = 200)
     private String transactionId;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private Status status = Status.COMPLETED;
+    /** ID đăng ký donate định kỳ (nullable) */
+    @Column(name = "subscription_id", length = 200)
+    private String subscriptionId;
 
-    @Column(name = "created_at")
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
-    }
-
-    public enum Status {
-        PENDING,   // Đang chờ xử lý
-        COMPLETED, // Thành công
-        FAILED     // Thất bại
+        if (donationType == null) donationType = "MONEY";
+        if (status == null) status = "PENDING";
     }
 }

@@ -10,15 +10,16 @@ export default function Shelters() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    shelterAPI.getAll()
-      .then(res => { setShelters(res.data); setLoading(false); })
-      .catch(() => {
-        // Mock data fallback
-        setShelters([
-          { id: 1, name: 'Trạm Cứu Hộ Sài Gòn', address: '123 Nguyễn Văn A, Q.1, TP.HCM', phone: '028-1234-5678', email: 'saigon@rescue.com', description: 'Trạm cứu hộ động vật lớn nhất khu vực phía Nam, hoạt động từ năm 2018 với hơn 500 ca cứu hộ thành công.', status: 'APPROVED' },
-          { id: 2, name: 'Hội Mèo Việt Nam', address: '45 Lê Lợi, Hà Nội', phone: '024-9876-5432', email: 'meo@vietnam.com', description: 'Tổ chức phi lợi nhuận chuyên cứu hộ và tái định cư cho mèo hoang, mèo bị bỏ rơi trên toàn quốc.', status: 'APPROVED' },
-          { id: 3, name: 'Trạm Cứu Hộ Đà Nẵng', address: '78 Trần Phú, Hải Châu, Đà Nẵng', phone: '0236-345-6789', description: 'Trạm cứu hộ mới thành lập, đang trong quá trình xây dựng cơ sở vật chất.', status: 'PENDING' },
-        ]);
+    shelterAPI.getActive()
+      .then(res => { 
+        // Lấy data từ res.data.data theo chuẩn ApiResponse hoặc res.data tuỳ api trả về
+        const list = res.data.data?.content || res.data.data || res.data;
+        setShelters(Array.isArray(list) ? list : []);
+        setLoading(false); 
+      })
+      .catch((err) => {
+        console.error("Failed to load shelters:", err);
+        setShelters([]);
         setLoading(false);
       });
   }, []);

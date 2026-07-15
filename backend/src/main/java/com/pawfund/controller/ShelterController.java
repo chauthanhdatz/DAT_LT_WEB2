@@ -1,80 +1,87 @@
 package com.pawfund.controller;
 
+import com.pawfund.config.ShelterSecurityService;
 import com.pawfund.dto.ApiResponse;
-import com.pawfund.entity.Shelter;
+import com.pawfund.dto.ShelterRegistrationRequest;
+import com.pawfund.dto.ShelterResponse;
+import com.pawfund.entity.User;
 import com.pawfund.service.ShelterService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/shelters")
 @RequiredArgsConstructor
+@Tag(name = "Shelters", description = "API quản lý trạm cứu hộ (đăng ký, duyệt, thông tin)")
 public class ShelterController {
 
     private final ShelterService shelterService;
+    private final ShelterSecurityService shelterSecurity;
 
-    @GetMapping
-    public ResponseEntity<List<Shelter>> getAllShelters(
-            @RequestParam(required = false) String status) {
-        // Public endpoint: chỉ trả về approved nếu không có param
-        if (status == null || status.equalsIgnoreCase("APPROVED")) {
-            return ResponseEntity.ok(shelterService.getAllApprovedShelters());
+    @PostMapping("/register")
+    @Operation(summary = "Đăng ký mở trạm cứu hộ mới (Cần đăng nhập, trạng thái ban đầu PENDING)")
+    public ResponseEntity<ApiResponse<ShelterResponse>> register(@Valid @RequestBody ShelterRegistrationRequest request) {
+        User user = shelterSecurity.getCurrentUser();
+        if (user == null) {
+            throw new IllegalArgumentException("Vui lòng đăng nhập để đăng ký trạm");
         }
-        // Admin có thể xem all
-        return ResponseEntity.ok(shelterService.getAllShelters());
+        return ResponseEntity.ok(ApiResponse.success("Đăng ký trạm thành công, vui lòng chờ duyệt", 
+                shelterService.registerShelter(request, user.getId())));
     }
 
-    @GetMapping("/all")
-    public ResponseEntity<List<Shelter>> getAllSheltersAdmin() {
-        return ResponseEntity.ok(shelterService.getAllShelters());
+    @GetMapping("/active")
+    @Operation(summary = "Lấy danh sách các trạm cứu hộ đang hoạt động (Public)")
+    public ResponseEntity<ApiResponse<Page<ShelterResponse>>> getActiveShelters(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        return ResponseEntity.ok(ApiResponse.success("Thành công", shelterService.getActiveShelters(pageable)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Shelter> getShelterById(@PathVariable Long id) {
-        return ResponseEntity.ok(shelterService.getShelterById(id));
+    @Operation(summary = "Xem thông tin trạm theo ID (Public)")
+    public ResponseEntity<ApiResponse<ShelterResponse>> getById(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Thành công", shelterService.getShelterById(id)));
     }
 
-    @PostMapping
-    public ResponseEntity<ApiResponse> createShelter(@RequestBody Shelter shelter, Authentication authentication) {
-        Shelter created = shelterService.createShelter(shelter, authentication.getName());
-        return ResponseEntity.ok(ApiResponse.success("Shelter registration submitted. Awaiting admin approval.", created));
+    @GetMapping("/slug/{slug}")
+    @Operation(summary = "Xem thông tin trạm theo Slug (Public)")
+    public ResponseEntity<ApiResponse<ShelterResponse>> getBySlug(@PathVariable String slug) {
+        return ResponseEntity.ok(ApiResponse.success("Thành công", shelterService.getShelterBySlug(slug)));
     }
 
-    @PutMapping("/{id}")
-    public ResponseEntity<ApiResponse> updateShelter(@PathVariable Long id, @RequestBody Shelter shelter) {
-        Shelter updated = shelterService.updateShelter(id, shelter);
-        return ResponseEntity.ok(ApiResponse.success("Shelter updated successfully", updated));
+    // --- SUPER ADMIN ENDPOINTS ---
+
+    @GetMapping("/admin/pending")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Lấy danh sách trạm đang chờ duyệt (SUPER_ADMIN)")
+    public ResponseEntity<ApiResponse<Page<ShelterResponse>>> getPendingShelters(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        return ResponseEntity.ok(ApiResponse.success("Thành công", shelterService.getPendingShelters(pageable)));
     }
 
-    @PutMapping("/{id}/approve")
-    public ResponseEntity<ApiResponse> approveShelter(@PathVariable Long id) {
-        Shelter approved = shelterService.approveShelter(id);
-        return ResponseEntity.ok(ApiResponse.success("Shelter approved successfully", approved));
+    @PutMapping("/admin/{id}/approve")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Duyệt trạm cứu hộ (SUPER_ADMIN)")
+    public ResponseEntity<ApiResponse<ShelterResponse>> approveShelter(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Duyệt trạm thành công", shelterService.approveShelter(id)));
     }
 
-    @PutMapping("/{id}/ban")
-    public ResponseEntity<ApiResponse> banShelter(
-            @PathVariable Long id,
-            @RequestBody Map<String, String> body) {
-        String reason = body.getOrDefault("reason", "Vi phạm điều khoản sử dụng");
-        Shelter banned = shelterService.banShelter(id, reason);
-        return ResponseEntity.ok(ApiResponse.success("Shelter banned", banned));
-    }
-
-    @GetMapping("/my")
-    public ResponseEntity<List<Shelter>> getMyShelters(Authentication authentication) {
-        return ResponseEntity.ok(shelterService.getSheltersByUser(authentication.getName()));
-    }
-
-    @DeleteMapping("/{id}")
-    public ResponseEntity<ApiResponse> deleteShelter(@PathVariable Long id) {
-        shelterService.deleteShelter(id);
-        return ResponseEntity.ok(ApiResponse.success("Shelter deleted successfully"));
+    @PutMapping("/admin/{id}/suspend")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "Đình chỉ trạm cứu hộ (SUPER_ADMIN)")
+    public ResponseEntity<ApiResponse<ShelterResponse>> suspendShelter(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Đã đình chỉ trạm", shelterService.suspendShelter(id)));
     }
 }
-

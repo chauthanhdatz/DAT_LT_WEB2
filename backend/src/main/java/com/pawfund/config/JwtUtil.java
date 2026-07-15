@@ -35,6 +35,18 @@ public class JwtUtil {
         return extractClaim(token, Claims::getExpiration);
     }
 
+    public Long extractUserId(String token) {
+        return extractClaim(token, claims -> claims.get("userId", Long.class));
+    }
+
+    public Long extractShelterId(String token) {
+        return extractClaim(token, claims -> claims.get("shelterId", Long.class));
+    }
+
+    public String extractRole(String token) {
+        return extractClaim(token, claims -> claims.get("role", String.class));
+    }
+
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
         final Claims claims = extractAllClaims(token);
         return claimsResolver.apply(claims);
@@ -52,11 +64,19 @@ public class JwtUtil {
         return extractExpiration(token).before(new Date());
     }
 
-    public String generateToken(UserDetails userDetails, String role, Long userId) {
+    public String generateToken(UserDetails userDetails, String role, Long userId, Long shelterId) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("role", role);
         claims.put("userId", userId);
+        if (shelterId != null) {
+            claims.put("shelterId", shelterId);
+        }
         return createToken(claims, userDetails.getUsername());
+    }
+
+    /** Backward-compatible overload */
+    public String generateToken(UserDetails userDetails, String role, Long userId) {
+        return generateToken(userDetails, role, userId, null);
     }
 
     private String createToken(Map<String, Object> claims, String subject) {

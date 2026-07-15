@@ -1,9 +1,15 @@
 package com.pawfund.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
 
+/**
+ * Entity đại diện cho trạm cứu hộ.
+ * Mỗi trạm có owner riêng, thông tin ngân hàng, giấy phép.
+ * Trạng thái: PENDING_APPROVAL -> ACTIVE / SUSPENDED
+ */
 @Entity
 @Table(name = "shelters")
 @Data
@@ -16,52 +22,83 @@ public class Shelter {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
-    private User user;
-
+    /** Tên trạm cứu hộ */
     @Column(nullable = false, length = 200)
     private String name;
 
+    /** Slug URL thân thiện SEO */
+    @Column(unique = true, length = 200)
+    private String slug;
+
+    /** Mô tả về trạm */
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(length = 500)
+    /** Địa chỉ */
+    @Column(nullable = false, length = 500)
     private String address;
 
+    /** Số điện thoại */
     @Column(length = 20)
     private String phone;
 
+    /** Email liên hệ */
     @Column(length = 100)
     private String email;
 
-    @Column(name = "image_url")
-    private String imageUrl;
+    /** Mã số thuế / giấy phép hoạt động */
+    @Column(name = "tax_code", length = 50)
+    private String taxCode;
 
-    // Tài liệu giấy phép/xác minh (URL)
-    @Column(name = "license_doc", length = 500)
-    private String licenseDoc;
+    /** Số giấy phép */
+    @Column(name = "license_number", length = 100)
+    private String licenseNumber;
 
-    // Trạng thái duyệt của trạm cứu hộ
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private Status status = Status.PENDING;
+    /** URL file giấy phép đã upload */
+    @Column(name = "license_file_url")
+    private String licenseFileUrl;
 
-    @Column(name = "reject_reason", length = 500)
-    private String rejectReason;
+    /** Trạng thái trạm */
+    @Column(nullable = false, length = 30)
+    private String status = "PENDING_APPROVAL";
 
-    @Column(name = "created_at")
+    /** Tên ngân hàng nhận donate */
+    @Column(name = "bank_name", length = 100)
+    private String bankName;
+
+    /** Số tài khoản ngân hàng */
+    @Column(name = "bank_account", length = 50)
+    private String bankAccount;
+
+    /** Chủ tài khoản ngân hàng */
+    @Column(name = "bank_owner", length = 100)
+    private String bankOwner;
+
+    /** URL logo trạm */
+    @Column(name = "logo_url")
+    private String logoUrl;
+
+    /** Chủ trạm (SHELTER_OWNER) */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_id", nullable = false)
+    @JsonIgnore
+    private User owner;
+
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
 
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
-        if (status == null) status = Status.PENDING;
+        updatedAt = LocalDateTime.now();
+        if (status == null) status = "PENDING_APPROVAL";
     }
 
-    public enum Status {
-        PENDING,   // Chờ admin duyệt
-        APPROVED,  // Đã được duyệt
-        BANNED     // Bị khóa
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
     }
 }

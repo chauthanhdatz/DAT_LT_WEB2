@@ -21,14 +21,14 @@ export default function LostPets() {
   const fetchData = () => {
     setLoading(true);
     lostPetAPI.getAll()
-      .then(r => { setLostPets(r.data); setLoading(false); })
-      .catch(() => {
-        // mock data
-        setLostPets([
-          { id: 1, petName: 'Cún Vàng', species: 'DOG', breed: 'Corgi', description: 'Bé corgi màu vàng cam, đeo vòng cổ đỏ. Bị lạc gần công viên Lê Văn Tám.', location: 'Q.1, TP.HCM', contactPhone: '0901-234-567', postType: 'LOST', status: 'ACTIVE', imageUrl: null },
-          { id: 2, petName: 'Mèo Trắng Nhỏ', species: 'CAT', breed: 'Anh lông ngắn', description: 'Tìm thấy bé mèo trắng đốm xám khoảng 4 tháng tuổi, rất thân thiện.', location: 'Q.3, TP.HCM', contactPhone: '0912-345-678', postType: 'FOUND', status: 'ACTIVE', imageUrl: null },
-          { id: 3, petName: 'Alaska', species: 'DOG', description: 'Bé Alaska size lớn, đã được tìm về nhà rồi!', location: 'Hà Nội', contactPhone: '0933-456-789', postType: 'LOST', status: 'RESOLVED', imageUrl: null },
-        ]);
+      .then(r => { 
+        const list = r.data.data?.content || r.data.data || r.data;
+        setLostPets(Array.isArray(list) ? list : []);
+        setLoading(false); 
+      })
+      .catch((err) => {
+        console.error("Failed to load lost pets:", err);
+        setLostPets([]);
         setLoading(false);
       });
   };

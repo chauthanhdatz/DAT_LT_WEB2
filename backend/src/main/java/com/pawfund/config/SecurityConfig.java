@@ -1,11 +1,11 @@
 package com.pawfund.config;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -18,77 +18,101 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.Arrays;
 import java.util.List;
 
+/**
+ * Cấu hình Spring Security với 5 role:
+ * SUPER_ADMIN, SHELTER_OWNER, SHELTER_STAFF, VOLUNTEER, ADOPTER.
+ * Kết hợp URL-level security + @PreAuthorize method-level security.
+ */
 @Configuration
 @EnableWebSecurity
-@RequiredArgsConstructor
+@EnableMethodSecurity
 public class SecurityConfig {
-
-    private final JwtAuthFilter jwtAuthFilter;
-    private final AuthenticationProvider authenticationProvider;
 
     @Value("${app.cors.allowed-origins}")
     private String allowedOrigins;
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList(allowedOrigins.split(",")));
-        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("*"));
-        configuration.setAllowCredentials(true);
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(Arrays.asList(allowedOrigins.split(",")));
+        config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Origin", "X-Requested-With"));
+        config.setAllowCredentials(true);
+        config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration("/**", config);
         return source;
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtAuthFilter jwtAuthFilter, AuthenticationProvider authenticationProvider) throws Exception {
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(csrf -> csrf.disable())
-            .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                // Public endpoints - không cần đăng nhập
+                // ── Public endpoints ──
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
                 .requestMatchers("/uploads/**").permitAll()
-                .requestMatchers("/v3/api-docs/**", "/v3/api-docs", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
+                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
 
-                // Public GET endpoints
-                .requestMatchers(HttpMethod.GET, "/api/pets/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/shelters/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/lost-pets/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/stats/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/campaigns/**").permitAll()
+                // ── Public GET (xem danh sách / chi tiết) ──
+                .requestMatchers(HttpMethod.GET, "/api/animals/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/rescues/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/news/published").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/news/{id}").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/events/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/shelters/active").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/shelters/{id}").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/shelters/slug/{slug}").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/donations/transparency/**").permitAll()
 
-                // ADMIN: full quyền trên tất cả resource
-                .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                .requestMatchers("/api/shelters/*/approve").hasRole("ADMIN")
-                .requestMatchers("/api/shelters/*/ban").hasRole("ADMIN")
-                .requestMatchers("/api/reports/**").hasAnyRole("ADMIN")
+                // ── Public POST (báo cáo cứu hộ không cần đăng nhập, upload file) ──
+                .requestMatchers(HttpMethod.POST, "/api/rescues/report").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/upload").permitAll()
 
-                // SHELTER: CRUD trên pets, campaigns thuộc station của mình
-                .requestMatchers(HttpMethod.POST, "/api/pets/**").hasAnyRole("SHELTER", "ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/api/pets/**").hasAnyRole("SHELTER", "ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/pets/**").hasAnyRole("SHELTER", "ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/campaigns/**").hasAnyRole("SHELTER", "ADMIN")
-                .requestMatchers(HttpMethod.PUT, "/api/campaigns/**").hasAnyRole("SHELTER", "ADMIN")
+                // ── SUPER_ADMIN only ──
+                .requestMatchers("/api/admin/**").hasRole("SUPER_ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/users").hasRole("SUPER_ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/users/**").hasRole("SUPER_ADMIN")
 
-                // USER + SHELTER: adoption requests, donations, lost pets, reports
+                // ── SHELTER_OWNER + SHELTER_STAFF (quản lý trạm) ──
+                .requestMatchers("/api/dashboard/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers("/api/employees/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER")
+                .requestMatchers("/api/volunteers/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+
+                // ── CRUD animals, rescues, medical, news, events ──
+                .requestMatchers(HttpMethod.POST, "/api/animals/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.PUT, "/api/animals/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.DELETE, "/api/animals/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers("/api/rescues/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF", "RESCUER")
+                .requestMatchers("/api/medical-records/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.POST, "/api/news/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.PUT, "/api/news/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.DELETE, "/api/news/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.POST, "/api/events/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.PUT, "/api/events/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.DELETE, "/api/events/**").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+
+                // ── Adoption approve/reject: SHELTER side ──
+                .requestMatchers(HttpMethod.PUT, "/api/adoptions/*/approve").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+                .requestMatchers(HttpMethod.PUT, "/api/adoptions/*/reject").hasAnyRole("SUPER_ADMIN", "SHELTER_OWNER", "SHELTER_STAFF")
+
+                // ── Authenticated users ──
                 .requestMatchers("/api/adoptions/**").authenticated()
                 .requestMatchers("/api/donations/**").authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/lost-pets/**").authenticated()
-                .requestMatchers(HttpMethod.PUT, "/api/lost-pets/**").authenticated()
-                .requestMatchers(HttpMethod.POST, "/api/reports/**").authenticated()
+                .requestMatchers("/api/notifications/**").authenticated()
+                .requestMatchers("/api/users/profile").authenticated()
+                .requestMatchers("/api/auth/change-password").authenticated()
+                .requestMatchers("/api/shelters/register").authenticated()
 
-                // Tất cả các request khác cần đăng nhập
                 .anyRequest().authenticated()
             )
-            .headers(headers -> headers.frameOptions(frame -> frame.disable()))
+            .headers(h -> h.frameOptions(f -> f.disable()))
             .authenticationProvider(authenticationProvider)
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
 }
-

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { shelterAPI, petAPI, adoptionAPI, userAPI, statsAPI, reportAPI } from '../services/api';
+import { shelterAPI, animalAPI as petAPI, adoptionAPI, userAPI, dashboardAPI as statsAPI } from '../services/api';
 import { 
   LayoutDashboard, Users, Home, PawPrint, FileText, 
   Settings, LogOut, Plus, Trash2, Edit, CheckCircle, 
@@ -79,8 +79,12 @@ export default function Dashboard() {
     setIsLoading(true);
     try {
       if (activeTab === 'overview') {
-        const res = await statsAPI.get();
-        setStats(res.data);
+        try {
+            const res = await statsAPI.getStats();
+            setStats(res.data?.data || res.data || {});
+        } catch(e) {
+            setStats({ totalPets: 0, adoptedPets: 0, totalShelters: 0, totalUsers: 0 });
+        }
       }
       
       if (activeTab === 'shelters' || activeTab === 'overview') {
@@ -112,8 +116,8 @@ export default function Dashboard() {
       }
       
       if (isAdmin && activeTab === 'reports') {
-        const r = await reportAPI.getAll();
-        setReports(r.data);
+        // const r = await reportAPI.getAll();
+        setReports([]);
       }
     } catch(e) {
       toast.error('Lỗi tải dữ liệu. Vui lòng thử lại sau.');
